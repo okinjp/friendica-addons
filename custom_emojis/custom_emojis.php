@@ -1329,7 +1329,7 @@ function custom_emojis_home_emoji_map(string $host): array
 	$map = [];
 	try {
 		$response = DI::httpClient()->post('https://' . $host . '/api/emojis', '{}', ['Content-Type' => 'application/json'], 10);
-		$data     = json_decode($response->getBody(), true);
+		$data     = json_decode($response->getBodyString(), true);
 		if (isset($data['emojis']) && is_array($data['emojis'])) {
 			foreach ($data['emojis'] as $entry) {
 				if (is_array($entry) && !empty($entry['name']) && !empty($entry['url'])) {
@@ -1343,8 +1343,8 @@ function custom_emojis_home_emoji_map(string $host): array
 
 	if (empty($map)) {
 		try {
-			$response = DI::httpClient()->get('https://' . $host . '/api/v1/custom_emojis', 10);
-			$data     = json_decode($response->getBody(), true);
+			$response = DI::httpClient()->get('https://' . $host . '/api/v1/custom_emojis', HttpClientAccept::JSON, [HttpClientOptions::TIMEOUT => 10]);
+			$data     = json_decode($response->getBodyString(), true);
 			if (is_array($data)) {
 				foreach ($data as $entry) {
 					if (is_array($entry) && !empty($entry['shortcode'])) {
@@ -1999,7 +1999,7 @@ function custom_emojis_api_import_categories(int $uid)
 
 	try {
 		$response = DI::httpClient()->post('https://' . $host . '/api/emojis', '{}', ['Content-Type' => 'application/json'], 15);
-		$data     = json_decode($response->getBody(), true);
+		$data     = json_decode($response->getBodyString(), true);
 	} catch (\Throwable $e) {
 		custom_emojis_json(502, ['error' => 'fetch failed']);
 	}
@@ -2202,8 +2202,8 @@ function custom_emojis_api_import_ainori(int $uid)
 	}
 
 	try {
-		$response = DI::httpClient()->get($url, 15);
-		$data     = $response->getBody();
+		$response = DI::httpClient()->get($url, HttpClientAccept::IMAGE, [HttpClientOptions::TIMEOUT => 15]);
+		$data     = $response->getBodyString();
 		$headers  = $response->getHeader('Content-Type');
 		$mime     = is_array($headers) ? (string) ($headers[0] ?? '') : (string) $headers;
 	} catch (\Throwable $e) {
