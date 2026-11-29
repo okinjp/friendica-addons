@@ -2,7 +2,7 @@
 
 このリポジトリは、Friendica に絵文字リアクションとカスタム絵文字
 対応を加えたフォークです。日本語コミュニティのためのフォーク
-として整備しています（現在、公開サーバーは ien のみです）。
+として整備しています。実際に試せるサーバーとして ien（いえのでぃか）があります。
 
 This repository is a fork of Friendica adding emoji reactions
 and custom emoji support, maintained with the Japanese community
