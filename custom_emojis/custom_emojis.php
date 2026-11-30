@@ -2,10 +2,18 @@
 /**
  * Name: Custom Emojis
  * Description: Custom emoji management: DB-backed smilies with a manager ACL, a management page and a small addon API. Managers are designated by the site admin; emoji images live in the Photo storage so they survive addon updates.
- * Version: 2.0.0
+ * Version: 2.1.0
  * Author: okinjp <okin@ip1.info>
  * License: AGPL-3.0-or-later
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * v2.1.0 (2026-11-30): addon_settings hook (ported from the ien
+ * tenpu_emojis v1.10.0 change): the user addon settings page
+ * (/settings/addons) gains a link to the management page, shown to
+ * emoji managers only. Core renders its link template when the hook
+ * answers with a link descriptor (title + href to /custom_emojis)
+ * and renders nothing at all when the hook leaves $data empty, so
+ * non-managers never see this addon listed there.
  *
  * v2.0.0 (2026-11-28): renamed from tenpu_emojis to custom_emojis
  * for publication as a generic addon. Tables, the config namespace,
@@ -189,6 +197,7 @@ function custom_emojis_install()
 	custom_emojis_adopt_legacy();
 	Hook::register('smilie', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_smilies');
 	Hook::register('item_photo_menu', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_item_photo_menu');
+	Hook::register('addon_settings', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_addon_settings');
 	Hook::register('footer', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_footer');
 	Hook::register('dbstructure_definition', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_dbstructure_definition');
 
@@ -204,6 +213,7 @@ function custom_emojis_uninstall()
 {
 	Hook::unregister('smilie', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_smilies');
 	Hook::unregister('item_photo_menu', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_item_photo_menu');
+	Hook::unregister('addon_settings', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_addon_settings');
 	Hook::unregister('footer', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_footer');
 	Hook::unregister('dbstructure_definition', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_dbstructure_definition');
 
@@ -567,6 +577,27 @@ function custom_emojis_addon_admin_post()
 		$detail .= '; unresolved names ignored: ' . implode(', ', $parsed['unresolved']);
 	}
 	custom_emojis_log((int) DI::userSession()->getLocalUserId(), 'managers_update', '', $detail);
+}
+
+/**
+ * User addon settings (/settings/addons): a link to the management
+ * page, shown to emoji managers only. Core renders its link
+ * template when the hook fills 'href' and renders nothing at all
+ * when the hook leaves $data empty, so non-managers never see this
+ * addon listed there — the "no link is ever rendered for them"
+ * rule the management model above already states.
+ */
+function custom_emojis_addon_settings(array &$data)
+{
+	if (!custom_emojis_is_manager((int) DI::userSession()->getLocalUserId())) {
+		return;
+	}
+
+	$data = [
+		'addon' => 'custom_emojis',
+		'title' => DI::l10n()->t('Emoji management'),
+		'href'  => DI::baseUrl() . '/custom_emojis',
+	];
 }
 
 /*
