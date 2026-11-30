@@ -2,10 +2,21 @@
 /**
  * Name: Custom Emojis
  * Description: Custom emoji management: DB-backed smilies with a manager ACL, a management page and a small addon API. Managers are designated by the site admin; emoji images live in the Photo storage so they survive addon updates.
- * Version: 2.1.0
+ * Version: 2.2.0
  * Author: okinjp <okin@ip1.info>
  * License: AGPL-3.0-or-later
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * v2.2.0 (2026-11-30): item_reaction_button hook (ported from
+ * the ien tenpu_emojis v1.9.0 change; requires the fork core
+ * v2.20, harmless without it). The hook answers core's
+ * ITEM_REACTION_BUTTON event with a "React" button descriptor;
+ * core then renders the button where the dislike button used to
+ * be and drops dislike from the row. The footer script binds
+ * that core-rendered button to this addon's palette and stops
+ * making its own add button in the reactions row (chips stay).
+ * On a stock core the event never fires and the row keeps its
+ * own add button, exactly as before.
  *
  * v2.1.0 (2026-11-30): addon_settings hook (ported from the ien
  * tenpu_emojis v1.10.0 change): the user addon settings page
@@ -197,6 +208,7 @@ function custom_emojis_install()
 	custom_emojis_adopt_legacy();
 	Hook::register('smilie', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_smilies');
 	Hook::register('item_photo_menu', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_item_photo_menu');
+	Hook::register('item_reaction_button', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_item_reaction_button');
 	Hook::register('addon_settings', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_addon_settings');
 	Hook::register('footer', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_footer');
 	Hook::register('dbstructure_definition', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_dbstructure_definition');
@@ -213,6 +225,7 @@ function custom_emojis_uninstall()
 {
 	Hook::unregister('smilie', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_smilies');
 	Hook::unregister('item_photo_menu', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_item_photo_menu');
+	Hook::unregister('item_reaction_button', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_item_reaction_button');
 	Hook::unregister('addon_settings', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_addon_settings');
 	Hook::unregister('footer', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_footer');
 	Hook::unregister('dbstructure_definition', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_dbstructure_definition');
@@ -625,6 +638,30 @@ function custom_emojis_item_photo_menu(array &$data)
 }
 
 /**
+ * Offers the vote-row reaction button (fork core v2.20, event
+ * friendica.data.item_reaction_button). When this addon fills
+ * the 'button' element, core renders it in place of the dislike
+ * button; the footer script binds it to this addon's palette.
+ * Same eligibility as the photo-menu entry above.
+ */
+function custom_emojis_item_reaction_button(array &$data)
+{
+	if (!DI::userSession()->getLocalUserId()) {
+		return;
+	}
+
+	$item = $data['item'] ?? [];
+	if (empty($item['uri-id']) || empty($item['network']) || $item['network'] === 'feed') {
+		return;
+	}
+
+	$data['button'] = [
+		'label' => DI::l10n()->t('React'),
+		'title' => DI::l10n()->t('Emoji reaction'),
+	];
+}
+
+/**
  * frio never prints the item_photo_menu HTML (its templates dropped
  * it), so reactions would be undiscoverable there. Inject a small
  * script via the footer hook that renders a reactions row under each
@@ -837,25 +874,41 @@ function custom_emojis_footer(string &$html)
 
 	function render(row, uriId, data) {
 		row.innerHTML = '';
-		// The add button always comes first, so its position never
-		// shifts as reaction chips come and go.
-		var add = document.createElement('button');
-		add.type = 'button';
-		add.title = 'Emoji reaction';
-		add.innerHTML = SVG;
-		add.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:36px;height:30px;border-radius:999px;border:1px solid #d5dce1;background:#fbfcfd;cursor:pointer;vertical-align:top;margin:0 4px 4px 0';
-		row.appendChild(add);
+		// With the core v2.20 reaction button in the vote row, that
+		// button is the palette opener and the row keeps only the
+		// chips. On a stock core the row makes its own add button,
+		// always first so its position never shifts as chips come
+		// and go.
+		var coreBtn = row._coreBtn || null;
+		var add = null;
+		if (!coreBtn) {
+			add = document.createElement('button');
+			add.type = 'button';
+			add.title = 'Emoji reaction';
+			add.innerHTML = SVG;
+			add.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:36px;height:30px;border-radius:999px;border:1px solid #d5dce1;background:#fbfcfd;cursor:pointer;vertical-align:top;margin:0 4px 4px 0';
+			row.appendChild(add);
+		}
 		(data.reactions || []).forEach(function (entry) {
 			row.appendChild(chipFor(uriId, entry));
 		});
 		var pop = buildPop(row, uriId, data);
 		row.appendChild(pop);
-		add.addEventListener('click', function (ev) {
+		var toggle = function (ev) {
 			ev.stopPropagation();
 			var show = pop.style.display === 'none';
 			closePops(pop);
 			pop.style.display = show ? 'block' : 'none';
-		});
+		};
+		if (coreBtn) {
+			if (coreBtn._customPopToggle) {
+				coreBtn.removeEventListener('click', coreBtn._customPopToggle);
+			}
+			coreBtn._customPopToggle = toggle;
+			coreBtn.addEventListener('click', toggle);
+		} else if (add) {
+			add.addEventListener('click', toggle);
+		}
 	}
 
 	// --- Compose picker ---------------------------------------------
@@ -1095,6 +1148,7 @@ function custom_emojis_footer(string &$html)
 			var row = document.createElement('div');
 			row.className = 'custom-emoji-react-row';
 			row.style.cssText = 'position:relative;margin:2px 0 4px;min-height:30px';
+			row._coreBtn = el.querySelector('button.item-reaction-button');
 			var like = el.querySelector('button[id^="like-"]');
 			if (like && like.closest('div') && like.closest('div').parentNode) {
 				var grp = like.closest('div');
