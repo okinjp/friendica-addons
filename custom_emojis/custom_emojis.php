@@ -2,10 +2,20 @@
 /**
  * Name: Custom Emojis
  * Description: Custom emoji management: DB-backed smilies with a manager ACL, a management page and a small addon API. Managers are designated by the site admin; emoji images live in the Photo storage so they survive addon updates.
- * Version: 2.2.0
+ * Version: 2.2.1
  * Author: okinjp <okin@ip1.info>
  * License: AGPL-3.0-or-later
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * v2.2.1 (2026-11-30): fix a fatal in the reactions API on the
+ * fork core: the reaction summary and resolver called
+ * Item::parseCustomEmojiReactionBody() /
+ * Item::customEmojiHomeHost(), which the fork core moved to
+ * Model\Post\EmojiReaction during its extraction refactor, so
+ * POST /custom_emojis/api/react toggled the reaction and then
+ * answered 500 while building the summary. The addon now goes
+ * through small wrappers that prefer the fork location and fall
+ * back to the Item methods. Found in lab phase 9.
  *
  * v2.2.0 (2026-11-30): item_reaction_button hook (ported from
  * the ien tenpu_emojis v1.9.0 change; requires the fork core
@@ -1297,6 +1307,30 @@ function custom_emojis_my_reactions(int $uid, int $uri_id): array
  * @return array[] Entries: {key, kind ("unicode"|"custom"), emoji,
  *                 name, host, url, count, me}
  */
+/**
+ * Reaction-body helpers. The fork core keeps this logic in
+ * Friendica\Model\Post\EmojiReaction; the ien core it was
+ * ported from keeps it in Item. Prefer the fork location and
+ * fall back so the addon never calls a method that is not there
+ * (v2.2.1: the missing fallback made /custom_emojis/api/react
+ * answer 500 after the toggle itself had already succeeded).
+ */
+function custom_emojis_parse_reaction_body(string $body): ?array
+{
+	if (class_exists('Friendica\\Model\\Post\\EmojiReaction')) {
+		return \Friendica\Model\Post\EmojiReaction::parseBody($body);
+	}
+	return Item::parseCustomEmojiReactionBody($body);
+}
+
+function custom_emojis_reaction_home_host(string $body): string
+{
+	if (class_exists('Friendica\\Model\\Post\\EmojiReaction')) {
+		return \Friendica\Model\Post\EmojiReaction::homeHost($body);
+	}
+	return Item::customEmojiHomeHost($body);
+}
+
 function custom_emojis_reaction_summary(int $uid, int $uri_id): array
 {
 	$rows = DBA::toArray(DBA::select('post-user-view', ['body'], [
@@ -1313,7 +1347,7 @@ function custom_emojis_reaction_summary(int $uid, int $uri_id): array
 		if ($body === '') {
 			continue;
 		}
-		$custom = Item::parseCustomEmojiReactionBody($body);
+		$custom = custom_emojis_parse_reaction_body($body);
 		if ($custom !== null) {
 			$entry = [
 				'key'  => $body,
@@ -1321,7 +1355,7 @@ function custom_emojis_reaction_summary(int $uid, int $uri_id): array
 				'name' => $custom['name'],
 				// The emoji's home instance, not the icon's host (the two
 				// differ when the instance serves files from a blob host).
-				'host' => Item::customEmojiHomeHost($body) ?: $custom['host'],
+				'host' => custom_emojis_reaction_home_host($body) ?: $custom['host'],
 				'url'  => $custom['href'],
 			];
 		} elseif (mb_strlen($body) === 1 && Smilies::isEmojiPost($body)) {
@@ -1593,9 +1627,9 @@ function custom_emojis_resolve_custom_body(int $uri_id, string $name, string $ho
 	]));
 	foreach ($rows as $row) {
 		$stored = (string) ($row['body'] ?? '');
-		$parsed = Item::parseCustomEmojiReactionBody($stored);
+		$parsed = custom_emojis_parse_reaction_body($stored);
 		if ($parsed !== null && $parsed['name'] === $name
-			&& (strcasecmp($parsed['host'], $host) === 0 || strcasecmp(Item::customEmojiHomeHost($stored), $host) === 0)
+			&& (strcasecmp($parsed['host'], $host) === 0 || strcasecmp(custom_emojis_reaction_home_host($stored), $host) === 0)
 		) {
 			return $stored;
 		}
@@ -2171,11 +2205,11 @@ function custom_emojis_ainori_candidates(): array
 
 	$by_key = [];
 	foreach ($rows as $row) {
-		$custom = Item::parseCustomEmojiReactionBody((string) $row['body']);
+		$custom = custom_emojis_parse_reaction_body((string) $row['body']);
 		if ($custom === null) {
 			continue;
 		}
-		$host = Item::customEmojiHomeHost((string) $row['body']) ?: $custom['host'];
+		$host = custom_emojis_reaction_home_host((string) $row['body']) ?: $custom['host'];
 		$key  = $custom['name'] . '@' . $host;
 		if (!isset($by_key[$key])) {
 			$shortcode           = (string) preg_replace('/[^A-Za-z0-9]/', '', trim($custom['name'], ':'));
