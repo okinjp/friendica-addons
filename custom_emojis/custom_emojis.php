@@ -2,10 +2,16 @@
 /**
  * Name: Custom Emojis
  * Description: Custom emoji management: DB-backed smilies with a manager ACL, a management page and a small addon API. Managers are designated by the site admin; emoji images live in the Photo storage so they survive addon updates.
- * Version: 2.2.2
+ * Version: 2.2.3
  * Author: okinjp <okin@ip1.info>
  * License: AGPL-3.0-or-later
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * v2.2.3 (2026-12-01): guests now get the emoji presentation for
+ * the heart in frio's display-only reaction row (emoji font stack
+ * plus a variation selector after bare U+2764), injected by the
+ * footer hook only while this addon is enabled. Logged-in pages
+ * are unchanged (the row stays hidden there in favour of chips).
  *
  * v2.2.2 (2026-12-01): reaction summary now aggregates from the
  * uid 0 master copies (gated on the parent post's visibility for
@@ -701,6 +707,38 @@ function custom_emojis_item_reaction_button(array &$data)
 function custom_emojis_footer(string &$html)
 {
 	if (!DI::userSession()->getLocalUserId()) {
+		// Guests get no chip row (the reactions API requires a
+		// login), so frio's own display-only reaction row stays
+		// visible for them. Give that row the same heart
+		// presentation as this addon's own UI: the emoji font stack
+		// plus a variation selector after every bare U+2764, which
+		// otherwise renders as a black text glyph on many systems.
+		// This runs only while the addon is enabled; with the addon
+		// disabled, guest pages are exactly the stock core's.
+		$html .= <<<'JS'
+<script>
+(function () {
+	var style = document.createElement('style');
+	style.textContent = '.wall-item-reactions{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif}';
+	document.head.appendChild(style);
+	function fixHearts(root) {
+		var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+		var nodes = [];
+		while (walker.nextNode()) { nodes.push(walker.currentNode); }
+		nodes.forEach(function (node) {
+			if (node.nodeValue.indexOf('\u2764') !== -1) {
+				node.nodeValue = node.nodeValue.replace(/\u2764(?!\uFE0F)/g, '\u2764\uFE0F');
+			}
+		});
+	}
+	function scan() {
+		document.querySelectorAll('.wall-item-reactions').forEach(fixHearts);
+	}
+	scan();
+	new MutationObserver(scan).observe(document.body, {childList: true, subtree: true});
+})();
+</script>
+JS;
 		return;
 	}
 
