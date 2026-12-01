@@ -2,10 +2,17 @@
 /**
  * Name: Custom Emojis
  * Description: Custom emoji management: DB-backed smilies with a manager ACL, a management page and a small addon API. Managers are designated by the site admin; emoji images live in the Photo storage so they survive addon updates.
- * Version: 2.2.1
+ * Version: 2.2.2
  * Author: okinjp <okin@ip1.info>
  * License: AGPL-3.0-or-later
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * v2.2.2 (2026-12-01): reaction summary now aggregates from the
+ * uid 0 master copies (gated on the parent post's visibility for
+ * the viewer), like the core API reaction lists. The per-viewer
+ * rows it used before only exist for the local users an inbound
+ * reaction was distributed to, so other viewers silently missed
+ * remote reactions in the chip row.
  *
  * v2.2.1 (2026-11-30): fix a fatal in the reactions API on the
  * fork core: the reaction summary and resolver called
@@ -1333,9 +1340,29 @@ function custom_emojis_reaction_home_host(string $body): string
 
 function custom_emojis_reaction_summary(int $uid, int $uri_id): array
 {
+	// Aggregate from the uid 0 master copies, like the core API
+	// reaction lists do. Per-viewer rows cannot be used: an inbound
+	// remote reaction only creates rows for the local users it was
+	// distributed to (the post's author, the reactor's local
+	// followers, ...), so viewers outside that set silently lost
+	// other people's reactions from the chips — measured on ien
+	// (2026-12-01), where a post with four reactions showed a
+	// viewer only her own two. Because the master copies include
+	// private posts' reactions, gate on the parent post's own
+	// visibility for this viewer first (the audit F-2 rule): the
+	// viewer must hold their own copy of the post, or the post
+	// must not be private.
+	$master = Post::selectFirst(['private'], ['uri-id' => $uri_id, 'uid' => 0]);
+	if (empty($master)) {
+		return [];
+	}
+	if ((int) $master['private'] === Item::PRIVATE && !Post::exists(['uri-id' => $uri_id, 'uid' => $uid])) {
+		return [];
+	}
+
 	$rows = DBA::toArray(DBA::select('post-user-view', ['body'], [
 		'thr-parent-id' => $uri_id,
-		'uid'           => $uid,
+		'uid'           => 0,
 		'gravity'       => Item::GRAVITY_ACTIVITY,
 		'deleted'       => false,
 	]));
