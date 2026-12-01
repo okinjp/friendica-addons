@@ -2,10 +2,17 @@
 /**
  * Name: Custom Emojis
  * Description: Custom emoji management: DB-backed smilies with a manager ACL, a management page and a small addon API. Managers are designated by the site admin; emoji images live in the Photo storage so they survive addon updates.
- * Version: 2.2.3
+ * Version: 2.2.4
  * Author: okinjp <okin@ip1.info>
  * License: AGPL-3.0-or-later
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * v2.2.4 (2026-12-01): reaction summary fallback — posts that
+ * exist only as per-user copies (no uid 0 master, measured in
+ * the lab on an API-created followers-only post) now aggregate
+ * from the viewer's own copy instead of returning empty; the
+ * core lists answer 404 for everyone there, and the fallback
+ * only ever reads rows that were distributed to the viewer.
  *
  * v2.2.3 (2026-12-01): guests now get the emoji presentation for
  * the heart in frio's display-only reaction row (emoji font stack
@@ -1391,16 +1398,29 @@ function custom_emojis_reaction_summary(int $uid, int $uri_id): array
 	// viewer must hold their own copy of the post, or the post
 	// must not be private.
 	$master = Post::selectFirst(['private'], ['uri-id' => $uri_id, 'uid' => 0]);
-	if (empty($master)) {
-		return [];
-	}
-	if ((int) $master['private'] === Item::PRIVATE && !Post::exists(['uri-id' => $uri_id, 'uid' => $uid])) {
-		return [];
+	if (!empty($master)) {
+		if ((int) $master['private'] === Item::PRIVATE && !Post::exists(['uri-id' => $uri_id, 'uid' => $uid])) {
+			return [];
+		}
+		$source_uid = 0;
+	} else {
+		// Some posts exist only as per-user copies, with no uid 0
+		// master at all (measured in the lab, 2026-12-01, on an
+		// API-created followers-only post). The core reaction
+		// lists answer 404 for everyone on such posts, but the
+		// chip row can do better without giving anything away:
+		// fall back to the viewer's own copy, whose rows by
+		// definition only contain what was distributed to that
+		// viewer. A viewer holding no copy gets nothing.
+		if (!Post::exists(['uri-id' => $uri_id, 'uid' => $uid])) {
+			return [];
+		}
+		$source_uid = $uid;
 	}
 
 	$rows = DBA::toArray(DBA::select('post-user-view', ['body'], [
 		'thr-parent-id' => $uri_id,
-		'uid'           => 0,
+		'uid'           => $source_uid,
 		'gravity'       => Item::GRAVITY_ACTIVITY,
 		'deleted'       => false,
 	]));
