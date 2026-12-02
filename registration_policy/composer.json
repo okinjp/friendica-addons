@@ -1,0 +1,14 @@
+{
+    "name": "friendica/registration_policy",
+    "description": "Per-domain policy decisions for Friendica registration",
+    "type": "friendica-addon",
+    "license": "AGPL-3.0-or-later",
+    "require": {
+        "php": ">=7.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "RegistrationPolicy\\": "src/"
+        }
+    }
+}
