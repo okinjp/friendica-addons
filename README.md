@@ -1,47 +1,32 @@
-Addons for Friendica
-====================
+Friendica アドオン (ien)
+=========
 
-This repository is a collection of addons for the [Friendica Social Communications Server](https://github.com/friendica/friendica).
-You can add these addons to the /addon directory of your Friendica installation do extend the functionality of your node.
+これは、分散型ソーシャルプラットフォーム [Friendica](https://friendi.ca)
+のアドオン集 `friendica/friendica-addons` のフォークです。コア側の
+フォーク (ien) と対で整備しています。
 
-After uploading the addons to your server, you need to activate the desired addons in the Admin panel. Addons not activated have no effect on your node.
+保守は okinjp が行います。このフォークの Issue と PR は日本語優先
+です（英語も受け入れます）。方針の詳細は `CONTRIBUTING-ien.md` を
+見てください。
 
-## Issues
+上流の README（英語）はこちら:
+https://github.com/friendica/friendica-addons
 
-Please report any issues you have with addons of Friendica from this repository in [the main issue tracker of the project](https://github.com/friendica/friendica/issues).
+このフォークのアドオン
+---------------------------------------------
 
-## Connectors
+- `custom_emojis`: サーバー独自のカスタム絵文字を登録・管理する
+  アドオン。投稿や絵文字リアクション、表示名の中で使えます
+- `moderation_suite`: モデレーション支援のアドオン
+  （検証中）
+- `registration_policy`: 新規登録をルールで振り分けるアドオン。
+  メールアドレスやドメインなどの条件に応じて、許可・承認制・拒否を
+  自動で判定します
 
-Among these addons there are also the [connectors](https://github.com/friendica/friendica/blob/stable/doc/Connectors.md) for various other networks (e.g. Twitter, pump.io, Google+) that are needed for communication when the protocol is not supported by Friendica core (DFRN, OStatus and Diaspora).
+上記以外のアドオンは、上流のものをそのまま収録しています。
 
-For communication with contacts in networks supporting those (e.g. GNU social, Diaspora and red#matrix) you just need to access the page configuration in the Admin panel and enable them. For networks where communication is only possible the API access to a remote account, you need to activate the fitting connectors.
+導入と運用の案内は Wiki にまとめています:
+https://github.com/okinjp/friendica-addons/wiki
 
-## Development
-
-The addon interface of Friendica is very flexible and powerful, so if you are missing functionality, your chances are high it may be added with an addon.
-See the [documentation](https://github.com/friendica/friendica/blob/stable/doc/Addons.md) for more information on the addon development.
-
-### Continuous integration
-
-The Woodpecker checks run inside a matching Friendica core checkout, with this repository in `addon/`.
-The core branch must match the addon branch (the target branch for pull requests), including release-candidate branches.
-The addon checkout uses the triggering commit, so pull requests test their changes and reruns do not silently test a newer branch tip.
-
-Run the same checks from the Friendica root after installing its Composer dependencies:
-
-```bash
-composer run addons:rectify
-git -C addon diff
-composer run addons:qa
-```
-
-The tools come from the core's Composer dependencies; do not use a global PHPUnit installation.
-Rector skips addon `vendor/` directories because these contain third-party code.
-For database setup, see the core's `tests/README.md`.
-
-## Translation
-
-Addons can be translated like any other part of Friendica.
-Translation for addons is done at [the Transifex Friendica page](https://app.transifex.com/Friendica/friendica/dashboard/).
-
-Read more about the workflow in the [Friendica translation documentation](https://github.com/friendica/friendica/blob/stable/doc/translations.md#addon).
+コア側のフォーク:
+https://github.com/okinjp/friendica
