@@ -17,7 +17,6 @@ use RegistrationPolicy\Repository\MxRuleRepository;
 use RegistrationPolicy\Service\Compiler;
 use RegistrationPolicy\Service\DomainTester;
 use RegistrationPolicy\Service\ImpactAnalyzer;
-use RegistrationPolicy\Service\RegressionRunner;
 use RegistrationPolicy\Service\Synchronizer;
 
 /**
@@ -36,7 +35,6 @@ final class AdminRouter
         'mx'          => 'admin_mx.tpl',
         'compiled'    => 'admin_compiled.tpl',
         'tester'      => 'admin_tester.tpl',
-        'regression'  => 'admin_regression.tpl',
         'impact'      => 'admin_impact.tpl',
         'audit'       => 'admin_audit.tpl',
         'adminlog'    => 'admin_adminlog.tpl',
@@ -73,7 +71,6 @@ final class AdminRouter
             'mx'          => self::mxMacros(),
             'compiled'    => self::compiledMacros(),
             'tester'      => self::testerMacros(),
-            'regression'  => self::regressionMacros(),
             'impact'      => self::impactMacros(),
             'audit'       => self::auditMacros(),
             'adminlog'    => self::adminLogMacros(),
@@ -147,9 +144,6 @@ final class AdminRouter
                 break;
             case 'tester':
                 $msg = self::postTester();
-                break;
-            case 'regression':
-                $msg = self::postRegression();
                 break;
             case 'settings':
                 $msg = self::postSettings();
@@ -386,30 +380,6 @@ final class AdminRouter
         ];
     }
 
-    /**
-     * @return array<string,mixed>
-     */
-    private static function regressionMacros(): array
-    {
-        $fixtures = RegressionRunner::fixtures();
-        return [
-            '$fixtures'             => array_map(static function (array $r): array {
-                return [
-                    'id'                => (int)$r['id'],
-                    'domain'            => (string)$r['domain'],
-                    'last_decision'     => (string)($r['last_decision'] ?? ''),
-                    'last_matched_rule' => (string)($r['last_matched_rule'] ?? ''),
-                ];
-            }, $fixtures),
-            '$domain_field'         => ['regpol_regression_domain', DI::l10n()->t('Domain to track'), '', '', 'text'],
-            '$add_label'            => DI::l10n()->t('Add fixture'),
-            '$run_label'            => DI::l10n()->t('Run regression'),
-            '$remove_label'         => DI::l10n()->t('Remove'),
-            '$domain_label'         => DI::l10n()->t('Domain'),
-            '$last_decision_label'  => DI::l10n()->t('Last decision'),
-            '$last_rule_label'      => DI::l10n()->t('Matched rule'),
-        ];
-    }
 
     /**
      * @return array<string,mixed>
@@ -675,28 +645,6 @@ final class AdminRouter
         return null;
     }
 
-    private static function postRegression(): ?string
-    {
-        $msg = null;
-        if (!empty($_POST['regpol_regression_add'])) {
-            RegressionRunner::addFixture((string)$_POST['regpol_regression_domain']);
-            $msg = DI::l10n()->t('Regression fixture added.');
-        }
-        if (!empty($_POST['regpol_regression_remove'])) {
-            RegressionRunner::removeFixture((int)$_POST['regpol_regression_id']);
-        }
-        if (!empty($_POST['regpol_regression_run'])) {
-            $current  = CompiledCacheRepository::loadActive() ?? Compiler::compile(Action::APPROVE, false);
-            $proposed = Compiler::compile(
-                (string)DI::config()->get('registration_policy', 'default_action', Action::APPROVE),
-                (bool)DI::config()->get('registration_policy', 'mx_enabled', true)
-            );
-            $rows = RegressionRunner::run($current, $proposed);
-            $changed = array_filter($rows, static fn($r) => $r['changed']);
-            $msg = DI::l10n()->t('Regression finished: %d change(s) detected.', count($changed));
-        }
-        return $msg;
-    }
 
     private static function postSettings(): ?string
     {
@@ -851,7 +799,7 @@ final class AdminRouter
             ['',            ['overview']],
             ['Rules',       ['local', 'external', 'mx', 'compiled']],
             ['Check',       ['tester', 'impact', 'users']],
-            ['Records',     ['audit', 'adminlog', 'regression']],
+            ['Records',     ['audit', 'adminlog']],
             ['Config',      ['settings']],
         ];
         $out = [];
