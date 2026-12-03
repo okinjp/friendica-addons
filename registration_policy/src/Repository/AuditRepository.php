@@ -128,16 +128,38 @@ final class AuditRepository
         }
     }
 
-    private static function salt(): string
+    /**
+     * Returns the per-install audit salt, generating and persisting one
+     * on first use (B917). Before v1.7.2 the salt was read-only with a
+     * fixed public fallback, so a fresh install that never set one via
+     * the console silently hashed with a known string. The fallback is
+     * now only a last resort if generation itself fails.
+     */
+    public static function ensureSalt(): string
     {
+        static $cached = null;
+        if (is_string($cached) && $cached !== '') {
+            return $cached;
+        }
         try {
             $salt = DI::config()->get('registration_policy', 'audit_salt');
         } catch (\Throwable $e) {
             $salt = null;
         }
         if (!is_string($salt) || $salt === '') {
-            $salt = 'registration_policy_default_salt';
+            try {
+                $salt = bin2hex(random_bytes(32));
+                DI::config()->set('registration_policy', 'audit_salt', $salt);
+            } catch (\Throwable $e) {
+                $salt = 'registration_policy_default_salt';
+            }
         }
+        $cached = $salt;
         return $salt;
+    }
+
+    private static function salt(): string
+    {
+        return self::ensureSalt();
     }
 }

@@ -2,7 +2,7 @@
 /**
  * Name: Registration Policy
  * Description: Per-domain policy decisions for Friendica registration (OPEN/APPROVE/REJECT)
- * Version: 1.7.1
+ * Version: 1.8.0
  * Author: registration_policy contributors
  *
  * Directory layout follows friendica-addons conventions:
@@ -43,11 +43,18 @@ function registration_policy_install(): void
     Hook::register('cron',                                  __FILE__, 'registration_policy_cron');
 
     DBStructure::performUpdate();
-    registration_policy_ensure_schema();
+    registration_policy_create_tables();
+
+    // Generate the per-install audit salt on first install (B917).
+    try {
+        \RegistrationPolicy\Repository\AuditRepository::ensureSalt();
+    } catch (\Throwable $e) {
+        // best effort; ensureSalt() also runs lazily on first audit write
+    }
 }
 
 /**
- * Self-healing schema check (B910-2).
+ * Schema state and explicit initialization (B910-2, redesigned v1.8.0).
  *
  * DBStructure::performUpdate() inside install() cannot see tables a
  * newer addon version adds: while the addon is being enabled, its own
@@ -55,44 +62,64 @@ function registration_policy_install(): void
  * diffs against in that process, and `bin/console dbstructure update`
  * is gated by the core build number, so a table added by an addon
  * upgrade may never be created (observed in the lab with
- * registration_policy_mx_rules, v1.4.0). This helper therefore checks
- * our own definition directly and creates any missing table with the
- * core's own SQL writer. It runs from install() and, guarded by a
- * keyValue revision flag, lazily from the hook entry points, so an
- * upgrade self-heals on first use without an operator command.
+ * registration_policy_mx_rules, v1.4.0).
+ *
+ * Up to v1.7.3 the missing tables were recreated silently from the
+ * hook entry points. Since v1.8.0 there is no automatic repair on
+ * request paths (decision by the instance admin, 2026-12-03): tables
+ * are created at install() time, and afterwards a broken database
+ * state is surfaced as a warning in the admin UI with an explicit
+ * "Initialize database" button. Registration fails open while the
+ * database is incomplete, as designed.
  */
-function registration_policy_ensure_schema(): void
+
+/** @return string[] Names of this addon's tables that do not exist. */
+function registration_policy_missing_tables(): array
 {
     try {
-        if ((string)DI::keyValue()->get('registration_policy.schema_rev') === '3') {
-            return;
-        }
         $database = [];
         registration_policy_dbstructure_definition($database);
-        $complete = true;
-        foreach ($database as $name => $structure) {
+        $present = DBA::toArray(DBA::select('INFORMATION_SCHEMA.TABLES', ['TABLE_NAME'], [
+            'TABLE_SCHEMA' => DBA::databaseName(),
+            'TABLE_NAME'   => array_keys($database),
+        ]));
+        $found = array_map(static fn(array $row): string => (string)$row['TABLE_NAME'], $present);
+        return array_values(array_diff(array_keys($database), $found));
+    } catch (\Throwable $e) {
+        // The check is advisory; a failed check must not raise a
+        // false alarm on every admin page.
+        return [];
+    }
+}
+
+/**
+ * Creates any missing tables with the core's own SQL writer.
+ *
+ * @return string[] Names of the tables that were created.
+ */
+function registration_policy_create_tables(): array
+{
+    $created = [];
+    try {
+        $database = [];
+        registration_policy_dbstructure_definition($database);
+        foreach (registration_policy_missing_tables() as $name) {
+            DBA::e(\Friendica\Util\Writer\DbaDefinitionSqlWriter::createTable($name, $database[$name]));
             $exists = DBA::selectFirst('INFORMATION_SCHEMA.TABLES', ['TABLE_NAME'], [
                 'TABLE_SCHEMA' => DBA::databaseName(),
                 'TABLE_NAME'   => $name,
             ]);
-            if (!DBA::isResult($exists)) {
-                DBA::e(\Friendica\Util\Writer\DbaDefinitionSqlWriter::createTable($name, $structure));
-                $exists = DBA::selectFirst('INFORMATION_SCHEMA.TABLES', ['TABLE_NAME'], [
-                    'TABLE_SCHEMA' => DBA::databaseName(),
-                    'TABLE_NAME'   => $name,
-                ]);
-                if (!DBA::isResult($exists)) {
-                    $complete = false;
-                }
+            if (DBA::isResult($exists)) {
+                $created[] = $name;
             }
         }
-        if ($complete) {
+        if (registration_policy_missing_tables() === []) {
             DI::keyValue()->set('registration_policy.schema_rev', '3');
         }
     } catch (\Throwable $e) {
-        // Schema self-healing must never break a request; the flag
-        // stays unset so a later call retries.
+        DI::logger()->warning('[registration_policy] table creation failed: ' . $e->getMessage());
     }
+    return $created;
 }
 
 /**
@@ -102,7 +129,8 @@ function registration_policy_ensure_schema(): void
  */
 function registration_policy_register_post(array &$data): void
 {
-    registration_policy_ensure_schema();
+    // No schema work on request paths since v1.8.0: a broken database
+    // state is reported in the admin UI instead of repaired silently.
     \RegistrationPolicy\Hook\RegisterPostHook::handle($data);
 }
 

@@ -46,7 +46,22 @@ final class AdminRouter
 
     public static function render(string $section): string
     {
-        registration_policy_ensure_schema();
+        // Broken database state (v1.8.0): no silent repair. Every
+        // section is replaced by a warning with an explicit
+        // initialization action until an admin restores the tables.
+        $missing = registration_policy_missing_tables();
+        if ($missing !== []) {
+            $title = DI::l10n()->t('Registration Policy') . ' – ' . ucfirst($section);
+            DI::page()['title'] = $title;
+            $navTpl = Renderer::getMarkupTemplate('admin_nav.tpl', 'addon/registration_policy/');
+            $navHtml = Renderer::replaceMacros($navTpl, [
+                '$nav_groups' => self::navMacros($section),
+            ]);
+            return '<div class="generic-page-wrapper"><h2>' . $title . '</h2>'
+                . $navHtml
+                . self::dbPanelHtml($missing, $section)
+                . '</div>';
+        }
 
         $tplFile = self::SECTIONS[$section] ?? self::SECTIONS['overview'];
         $tpl     = Renderer::getMarkupTemplate($tplFile, 'addon/registration_policy/');
@@ -99,6 +114,23 @@ final class AdminRouter
         // form_security_token generated with type 'regpol'.
         BaseModule::checkFormSecurityTokenRedirectOnError('registration_policy/' . $section, 'regpol');
         $msg = null;
+
+        // Explicit database initialization (v1.8.0), available from
+        // the broken-state warning and from the Settings panel.
+        if (($_POST['regpol_action'] ?? '') === 'initialize_db') {
+            $created = registration_policy_create_tables();
+            try {
+                AuditRepository::ensureSalt();
+            } catch (\Throwable $e) {
+                // best effort
+            }
+            if ($created !== []) {
+                AdminLogRepository::recordManual('db.initialize', 'created: ' . implode(', ', $created));
+                return DI::l10n()->t('Database initialized. Created tables: %s', implode(', ', $created));
+            }
+            AdminLogRepository::recordManual('db.initialize', 'already complete');
+            return DI::l10n()->t('Database was already complete.');
+        }
 
         switch ($section) {
             case 'local':
@@ -481,6 +513,39 @@ final class AdminRouter
     /**
      * @return array<string,mixed>
      */
+    /**
+     * Database state panel (v1.8.0). With missing tables it is the
+     * broken-state warning; on the Settings page it also shows in the
+     * healthy state so the initialization action stays discoverable.
+     *
+     * @param string[] $missing
+     */
+    private static function dbPanelHtml(array $missing, string $section): string
+    {
+        $token = BaseModule::getFormSecurityToken('regpol');
+        $form  = '<form method="post" action="/registration_policy/' . $section . '">'
+            . '<input type="hidden" name="form_security_token" value="' . $token . '">'
+            . '<input type="hidden" name="regpol_action" value="initialize_db">'
+            . '<button type="submit" name="regpol-submit" value="1" class="btn btn-primary">' . DI::l10n()->t('Initialize database') . '</button>'
+            . '</form>';
+        if ($missing !== []) {
+            $names = implode(', ', array_map(static fn(string $n): string => '<code>' . htmlspecialchars($n) . '</code>', $missing));
+            return '<div class="panel panel-danger">'
+                . '<div class="panel-heading"><h3 class="panel-title">' . DI::l10n()->t('Database incomplete') . '</h3></div>'
+                . '<div class="panel-body">'
+                . '<p>' . DI::l10n()->t('The following tables are missing: %s', $names) . '</p>'
+                . '<p>' . DI::l10n()->t('While the database is incomplete, registration decisions are not enforced and no audit is written. Existing rules and settings are kept; initialization only creates the missing tables.') . '</p>'
+                . $form
+                . '</div></div>';
+        }
+        return '<div class="panel panel-default">'
+            . '<div class="panel-heading"><h3 class="panel-title">' . DI::l10n()->t('Database') . '</h3></div>'
+            . '<div class="panel-body">'
+            . '<p>' . DI::l10n()->t('All tables are present. Initialization only creates tables that are missing; existing rules and settings are kept.') . '</p>'
+            . $form
+            . '</div></div>';
+    }
+
     private static function settingsMacros(): array
     {
         $default = (string)DI::config()->get('registration_policy', 'default_action', Action::APPROVE);
@@ -498,6 +563,7 @@ final class AdminRouter
             '$adminlog_days_field' => ['regpol_adminlog_days', DI::l10n()->t('Admin log retention (days)'), \RegistrationPolicy\Service\Retention::adminLogDays(), '', 'number'],
             '$compiled_keep_field' => ['regpol_compiled_keep', DI::l10n()->t('Compiled rulesets to keep'), \RegistrationPolicy\Service\Retention::compiledKeep(), '', 'number'],
             '$save_label'     => DI::l10n()->t('Save'),
+            '$db_panel'       => self::dbPanelHtml(registration_policy_missing_tables(), 'settings'),
         ];
     }
 

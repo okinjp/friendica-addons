@@ -1,6 +1,7 @@
 <div class="generic-page-wrapper">
     <h2>{{$title}}</h2>
     {{$nav_html nofilter}}
+    {{$db_panel nofilter}}
     <form method="post" action="/registration_policy/settings">
         <input type="hidden" name="form_security_token" value="{{$form_security_token}}">
         {{include file="field_select.tpl" field=$default_field}}
