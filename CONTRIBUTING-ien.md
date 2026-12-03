@@ -34,6 +34,9 @@ English.
 - `ien/<機能名>`: 機能ごとの開発ブランチです（例:
   `ien/custom-emojis`、`ien/moderation-suite`）。検証が済んだ
   ものから `ien/stable` に取り込みます。
+- トピックブランチは、取り込まれたら閉じます。次の作業は古い
+  ブランチを使い回さず、`ien/stable` から切り直してください。
+  別の経路で取り込まれて履歴がずれたブランチも同様です。
 - `stable` / `develop`: 上流（friendica/friendica-addons）の
   鏡です。このフォークの変更は入れません。週次で自動的に
   上流へ追随します。
