@@ -2,7 +2,7 @@
 /**
  * Name: Registration Policy
  * Description: Per-domain policy decisions for Friendica registration (OPEN/APPROVE/REJECT)
- * Version: 1.8.0
+ * Version: 1.9.0
  * Author: registration_policy contributors
  *
  * Directory layout follows friendica-addons conventions:
@@ -26,7 +26,7 @@ use Friendica\DI;
  * Hook and database bootstrap.
  *
  * Registers:
- *   - dbstructure_definition:    8 tables declared
+ *   - dbstructure_definition:    7 tables declared
  *   - register_post (legacy):    REJECT injection (clears the real email fields)
  *   - register_account (legacy): audit logging
  *   - addon_settings / _post:    settings page under /admin/addons
@@ -171,7 +171,7 @@ function registration_policy_module(): void
 }
 
 /**
- * Adds 8 tables to the dbstructure via the standard filter hook.
+ * Adds 7 tables to the dbstructure via the standard filter hook.
  *
  * Schema is defined per friendica-develop conventions:
  *   https://github.com/friendica/friendica/blob/develop/static/dbstructure.config.php
@@ -306,20 +306,6 @@ function registration_policy_dbstructure_definition(array &$database): void
         ],
     ];
 
-    $database['registration_policy_regression_tests'] = [
-        'comment' => 'registration_policy: regression test fixtures',
-        'fields'  => [
-            'id'               => ['type' => 'int unsigned', 'not null' => '1', 'extra' => 'auto_increment', 'primary' => '1'],
-            'domain'           => ['type' => 'varchar(255)', 'not null' => '1', 'default' => ''],
-            'last_decision'    => ['type' => 'varchar(16)'],
-            'last_matched_rule'=> ['type' => 'varchar(255)'],
-            'updated_at'       => ['type' => 'datetime',     'not null' => '1', 'default' => '0000-00-00 00:00:00'],
-        ],
-        'indexes' => [
-            'PRIMARY' => ['id'],
-            'domain'  => ['domain'],
-        ],
-    ];
 }
 
 /**
@@ -362,7 +348,10 @@ function registration_policy_addon_settings(array &$b): void
 
     $b['addon'] = 'registration_policy';
     $b['title'] = DI::l10n()->t('Registration Policy');
-    $b['href']  = '/registration_policy/settings';
+    // Land on the Overview, not the Settings form: the addon settings
+    // page is the signpost into the whole admin UI (admin request,
+    // 2026-12-03).
+    $b['href']  = '/registration_policy';
 }
 
 /**
@@ -382,6 +371,24 @@ function registration_policy_addon_settings_post(array &$b): void
 }
 
 /**
+ * Admin addon details page (/admin/addons/registration_policy).
+ *
+ * Core calls this when the addon defines it (the 'admin' flag in the
+ * addons config is set from function_exists() at install time) and
+ * renders the returned HTML in the page's Settings area. The real
+ * management UI lives at /registration_policy, so — like tenpu_emojis
+ * — this is a prominent signpost to the Overview (admin request,
+ * 2026-12-03: the user settings page link alone was not discoverable
+ * from the admin pages).
+ */
+function registration_policy_addon_admin(string &$o): void
+{
+    $o = '<p><a class="btn btn-primary" href="' . DI::baseUrl() . '/registration_policy">'
+        . DI::l10n()->t('Open the Registration Policy admin page') . '</a> '
+        . DI::l10n()->t('Manage rules, external sources, MX rules and audit logs there.') . '</p>';
+}
+
+/**
  * Module dispatcher: render /registration_policy/<section> pages.
  *
  * URL contract:
@@ -391,7 +398,6 @@ function registration_policy_addon_settings_post(array &$b): void
  *   /registration_policy/mx
  *   /registration_policy/compiled
  *   /registration_policy/tester
- *   /registration_policy/regression
  *   /registration_policy/impact
  *   /registration_policy/audit
  *   /registration_policy/settings

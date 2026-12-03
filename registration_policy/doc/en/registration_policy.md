@@ -44,7 +44,6 @@ The full admin UI lives under this URL prefix and exposes:
 - **MX Rules** — review MX-derived rules
 - **Compiled Rules** — current cache hash and manual "Compile now"
 - **Domain Tester** — single / batch evaluation with trace
-- **Regression Tests** — saved fixtures and side-by-side comparison
 - **Impact Analysis** — replay last-30-days users against a candidate ruleset
 - **Audit Logs** — SHA-256 hashed email + domain + decision
 - **Settings** — same as the `/admin/addons` form, dedicated page
