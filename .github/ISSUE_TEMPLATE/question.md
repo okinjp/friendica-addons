@@ -8,6 +8,8 @@ assignees: ''
 ---
 
 <!--
+タイトルは「アドオン名: 要約」の形で書いてください
+（例: registration_policy: ○○の使い方が分からない）。
 まず CONTRIBUTING-ien.md と、このリポジトリのドキュメント
 （CHANGELOG-ien.md など）も確認してみてください。
 英語も受け入れます。
