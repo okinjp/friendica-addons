@@ -1,0 +1,38 @@
+name: ien mirror sync
+
+# Fast-forward this repo's stable/develop mirror branches to upstream.
+# Schedule definitions only take effect from the default branch
+# (ien/stable). Cron is UTC: Sunday 20:00 UTC = Monday 05:00 JST.
+on:
+  schedule:
+    - cron: "0 20 * * 0"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Report only, push nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ien-mirror-sync
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    if: vars.IEN_CI_ENABLED != 'false'
+    steps:
+      - name: Checkout (ien/stable, for the sync script)
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Mirror sync
+        env:
+          PUSH_TOKEN: ${{ secrets.IEN_PUSH_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+        run: sh .github/ien-ci/mirror_sync.sh
