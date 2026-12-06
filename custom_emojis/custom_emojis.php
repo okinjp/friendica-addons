@@ -2,10 +2,15 @@
 /**
  * Name: Custom Emojis
  * Description: Custom emoji management: DB-backed smilies with a manager ACL, a management page and a small addon API. Managers are designated by the site admin; emoji images live in the Photo storage so they survive addon updates.
- * Version: 2.2.4
+ * Version: 2.3.0
  * Author: okinjp <okin@ip1.info>
  * License: AGPL-3.0-or-later
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * v2.3.0 (2026-12-06): internationalisation — lang/C and lang/ja
+ * tables (63 strings); management-page template labels now come
+ * from PHP through l10n, and the JS UI reads a translated
+ * dictionary embedded by PHP (data-i18n), English fallback.
  *
  * v2.2.4 (2026-12-01): reaction summary fallback — posts that
  * exist only as per-user copies (no uid 0 master, measured in
@@ -1966,6 +1971,23 @@ function custom_emojis_post()
 	}
 }
 
+
+/*
+ * Strings used by custom_emojis.js, translated server-side and embedded in
+ * the management page as a JSON dictionary (data-i18n attribute).
+ * Placeholders (%s/%d) are substituted in JS.
+ */
+function custom_emojis_i18n_dict(): array
+{
+	$dict = [];
+	foreach ([
+		'Icon', 'Edit', 'Replace image', 'Delete', 'Save', 'Import', 'Registered', 'Delete :%s: ? It will no longer be available in new posts.', 'No ride-along reactions yet.', 'Name', 'Home', 'Uses', 'Last used (UTC)', 'Becomes', 'category: %s', 'Added :%s:', 'Deleted :%s:', 'Saved :%s:', 'Image replaced for :%s:', 'Imported :%s:', 'Importing categories from %s …', 'Categories from %s: %d matched, %d updated',
+	] as $msgid) {
+		$dict[$msgid] = DI::l10n()->t($msgid);
+	}
+	return $dict;
+}
+
 function custom_emojis_content(): string
 {
 	$argv = DI::args()->getArgv();
@@ -1986,6 +2008,30 @@ function custom_emojis_content(): string
 		'$baseurl'  => (string) DI::baseUrl(),
 		'$api'      => (string) DI::baseUrl() . '/custom_emojis/api',
 		'$warning'  => DI::l10n()->t('Shortcodes cannot be renamed (renaming is delete + add). Deleting an emoji removes it for new posts; posts that already exist keep the rendering from when they were posted, because Friendica bakes post HTML at creation time (measured 2026-11-11).'),
+		'$t_add_emoji' => DI::l10n()->t('Add emoji'),
+		'$t_shortcode_hint' => DI::l10n()->t('Shortcode (alphanumeric only, no underscores)'),
+		'$t_category' => DI::l10n()->t('Category'),
+		'$t_license_author' => DI::l10n()->t('License / author note'),
+		'$t_note' => DI::l10n()->t('Note'),
+		'$t_image_hint' => DI::l10n()->t('Image (png/gif/webp, max 1 MB)'),
+		'$t_import_categories_title' => DI::l10n()->t('Import categories from a Misskey-family server'),
+		'$t_host_hint' => DI::l10n()->t('Host (its /api/emojis categories are adopted for matching shortcodes)'),
+		'$t_import_categories' => DI::l10n()->t('Import categories'),
+		'$t_import_ainori_title' => DI::l10n()->t('Import from ride-along reactions'),
+		'$t_import_ainori_text' => DI::l10n()->t('Custom emojis that users of this server recently reacted with (ride-along). Importing downloads the icon into this server\'s storage and registers it here; underscores are stripped from the name because they break federation naming.'),
+		'$t_loading' => DI::l10n()->t('Loading…'),
+		'$t_registered_emojis' => DI::l10n()->t('Registered emojis'),
+		'$t_icon' => DI::l10n()->t('Icon'),
+		'$t_shortcode' => DI::l10n()->t('Shortcode'),
+		'$t_license' => DI::l10n()->t('License'),
+		'$t_actions' => DI::l10n()->t('Actions'),
+		'$t_recent_changes' => DI::l10n()->t('Recent changes'),
+		'$t_date_utc' => DI::l10n()->t('Date (UTC)'),
+		'$t_user' => DI::l10n()->t('User'),
+		'$t_action' => DI::l10n()->t('Action'),
+		'$t_emoji' => DI::l10n()->t('Emoji'),
+		'$t_detail' => DI::l10n()->t('Detail'),
+		'$i18n' => htmlspecialchars(json_encode(custom_emojis_i18n_dict(), JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8'),
 	]);
 }
 

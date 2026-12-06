@@ -18,6 +18,23 @@
 	var api = app.getAttribute('data-api');
 	var message = document.getElementById('custom-emojis-message');
 
+	var i18n = {};
+	try {
+		i18n = JSON.parse(app.getAttribute('data-i18n') || '{}');
+	} catch (e) {
+		i18n = {};
+	}
+
+	function t(key) {
+		var s = i18n[key] || key;
+		for (var i = 1; i < arguments.length; i++) {
+			(function (arg) {
+				s = s.replace(/%[sd]/, function () { return String(arg); });
+			})(arguments[i]);
+		}
+		return s;
+	}
+
 	function say(text) {
 		message.textContent = text;
 	}
@@ -81,7 +98,7 @@
 
 				var edit = document.createElement('button');
 				edit.type = 'button';
-				edit.textContent = 'Edit';
+				edit.textContent = t('Edit');
 				edit.addEventListener('click', function () {
 					editRow(emoji, tr);
 				});
@@ -89,7 +106,7 @@
 
 				var replace = document.createElement('button');
 				replace.type = 'button';
-				replace.textContent = 'Replace image';
+				replace.textContent = t('Replace image');
 				replace.addEventListener('click', function () {
 					replaceImage(emoji);
 				});
@@ -97,11 +114,11 @@
 
 				var del = document.createElement('button');
 				del.type = 'button';
-				del.textContent = 'Delete';
+				del.textContent = t('Delete');
 				del.addEventListener('click', function () {
-					if (window.confirm('Delete :' + emoji.shortcode + ': ? It will no longer be available in new posts.')) {
+					if (window.confirm(t('Delete :%s: ? It will no longer be available in new posts.', emoji.shortcode))) {
 						call('DELETE', '/emojis/' + emoji.id)
-							.then(function () { say('Deleted :' + emoji.shortcode + ':'); refresh(); })
+							.then(function () { say(t('Deleted :%s:', emoji.shortcode)); refresh(); })
 							.catch(function (e) { say(e.message); });
 					}
 				});
@@ -115,18 +132,18 @@
 			var box = document.getElementById('te-ainori');
 			box.innerHTML = '';
 			if (!data.ainori.length) {
-				box.innerHTML = '<p>No ride-along reactions yet.</p>';
+				box.innerHTML = '<p>' + esc(t('No ride-along reactions yet.')) + '</p>';
 				return;
 			}
 			var table = document.createElement('table');
 			table.className = 'table';
-			table.innerHTML = '<thead><tr><th>Icon</th><th>Name</th><th>Home</th><th>Uses</th><th>Last used (UTC)</th><th>Becomes</th><th></th></tr></thead>';
+			table.innerHTML = '<thead><tr><th>' + esc(t('Icon')) + '</th><th>' + esc(t('Name')) + '</th><th>' + esc(t('Home')) + '</th><th>' + esc(t('Uses')) + '</th><th>' + esc(t('Last used (UTC)')) + '</th><th>' + esc(t('Becomes')) + '</th><th></th></tr></thead>';
 			var tbody = document.createElement('tbody');
 			data.ainori.forEach(function (entry) {
 				var tr = document.createElement('tr');
 				var action = '';
 				if (entry.registered) {
-					action = 'Registered';
+					action = esc(t('Registered'));
 				} else if (entry.error) {
 					action = esc(entry.error);
 				}
@@ -137,18 +154,18 @@
 					'<td>' + esc(entry.uses) + '</td>' +
 					'<td>' + esc(String(entry.last_used || '').slice(0, 10)) + '</td>' +
 					'<td>:' + esc(entry.shortcode) + ':' +
-						(!entry.registered && entry.category ? '<br>category: ' + esc(entry.category) : '') + '</td>' +
+						(!entry.registered && entry.category ? '<br>' + esc(t('category: %s', entry.category)) : '') + '</td>' +
 					'<td>' + action + '</td>';
 				if (!entry.registered && !entry.error) {
 					var button = document.createElement('button');
 					button.type = 'button';
-					button.textContent = 'Import';
+					button.textContent = t('Import');
 					button.addEventListener('click', function () {
 						button.disabled = true;
 						call('POST', '/import_ainori', JSON.stringify({name: entry.name, host: entry.host}))
 							.then(function (data) {
-								say('Imported :' + entry.shortcode + ':' +
-									(data.emoji && data.emoji.category ? ' (category: ' + data.emoji.category + ')' : ''));
+								say(t('Imported :%s:', entry.shortcode) +
+									(data.emoji && data.emoji.category ? ' (' + t('category: %s', data.emoji.category) + ')' : ''));
 								refresh();
 							})
 							.catch(function (e) { say(e.message); button.disabled = false; });
@@ -192,7 +209,7 @@
 		actions.innerHTML = '';
 		var save = document.createElement('button');
 		save.type = 'button';
-		save.textContent = 'Save';
+		save.textContent = t('Save');
 		save.addEventListener('click', function () {
 			var payload = {
 				category: cells[2].firstChild.value,
@@ -200,7 +217,7 @@
 				note: cells[4].firstChild.value
 			};
 			call('PUT', '/emojis/' + emoji.id, JSON.stringify(payload))
-				.then(function () { say('Saved :' + emoji.shortcode + ':'); refresh(); })
+				.then(function () { say(t('Saved :%s:', emoji.shortcode)); refresh(); })
 				.catch(function (e) { say(e.message); });
 		});
 		actions.appendChild(save);
@@ -222,7 +239,7 @@
 			var form = new FormData();
 			form.append('image', fileInput.files[0]);
 			call('POST', '/emojis/' + emoji.id + '/image', form)
-				.then(function () { say('Image replaced for :' + emoji.shortcode + ':'); refresh(); })
+				.then(function () { say(t('Image replaced for :%s:', emoji.shortcode)); refresh(); })
 				.catch(function (e) { say(e.message); });
 			fileInput.value = '';
 		};
@@ -234,7 +251,7 @@
 		var form = new FormData(event.target);
 		call('POST', '/emojis', form)
 			.then(function (data) {
-				say('Added :' + data.emoji.shortcode + ':');
+				say(t('Added :%s:', data.emoji.shortcode));
 				event.target.reset();
 				refresh();
 			})
@@ -246,11 +263,10 @@
 		importForm.addEventListener('submit', function (event) {
 			event.preventDefault();
 			var host = importForm.querySelector('input[name="host"]').value.trim();
-			say('Importing categories from ' + host + ' …');
+			say(t('Importing categories from %s …', host));
 			call('POST', '/import_categories', JSON.stringify({host: host}))
 				.then(function (data) {
-					say('Categories from ' + data.host + ': ' + data.matched + ' matched, ' +
-						data.updated.length + ' updated' +
+					say(t('Categories from %s: %d matched, %d updated', data.host, data.matched, data.updated.length) +
 						(data.updated.length ? ' (' + data.updated.join(', ') + ')' : '') + '.');
 					refresh();
 				})

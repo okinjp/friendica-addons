@@ -1,60 +1,60 @@
-<div id="custom-emojis-app" data-api="{{$api}}">
+<div id="custom-emojis-app" data-api="{{$api}}" data-i18n="{{$i18n}}">
 	<h2>{{$title}}</h2>
 	<p class="custom-emojis-warning">{{$warning}}</p>
 
-	<h3>Add emoji</h3>
+	<h3>{{$t_add_emoji}}</h3>
 	<form id="custom-emojis-add" enctype="multipart/form-data">
 		<p>
-			<label>Shortcode (alphanumeric only, no underscores)<br>
+			<label>{{$t_shortcode_hint}}<br>
 			<input type="text" name="shortcode" required pattern="[A-Za-z0-9]+" maxlength="64" size="32"></label>
 		</p>
 		<p>
-			<label>Category<br>
+			<label>{{$t_category}}<br>
 			<input type="text" name="category" maxlength="191" size="32"></label>
 		</p>
 		<p>
-			<label>License / author note<br>
+			<label>{{$t_license_author}}<br>
 			<input type="text" name="license" maxlength="191" size="48"></label>
 		</p>
 		<p>
-			<label>Note<br>
+			<label>{{$t_note}}<br>
 			<input type="text" name="note" maxlength="191" size="48"></label>
 		</p>
 		<p>
-			<label>Image (png/gif/webp, max 1 MB)<br>
+			<label>{{$t_image_hint}}<br>
 			<input type="file" name="image" accept="image/png,image/gif,image/webp" required></label>
 		</p>
-		<p><button type="submit">Add emoji</button></p>
+		<p><button type="submit">{{$t_add_emoji}}</button></p>
 	</form>
 	<p id="custom-emojis-message" role="status"></p>
 
-	<h3>Import categories from a Misskey-family server</h3>
+	<h3>{{$t_import_categories_title}}</h3>
 	<form id="custom-emojis-import">
 		<p>
-			<label>Host (its /api/emojis categories are adopted for matching shortcodes)<br>
+			<label>{{$t_host_hint}}<br>
 			<input type="text" name="host" required size="32" value="mi.okin-jp.net"></label>
-			<button type="submit">Import categories</button>
+			<button type="submit">{{$t_import_categories}}</button>
 		</p>
 	</form>
 
-	<h3>Import from ride-along reactions</h3>
-<p>Custom emojis that users of this server recently reacted with (ride-along). Importing downloads the icon into this server's storage and registers it here; underscores are stripped from the name because they break federation naming.</p>
-<div id="te-ainori"><p>Loading…</p></div>
+	<h3>{{$t_import_ainori_title}}</h3>
+<p>{{$t_import_ainori_text}}</p>
+<div id="te-ainori"><p>{{$t_loading}}</p></div>
 
-<h3>Registered emojis</h3>
+<h3>{{$t_registered_emojis}}</h3>
 	<table class="table" id="custom-emojis-list">
 		<thead>
-			<tr><th>Icon</th><th>Shortcode</th><th>Category</th><th>License</th><th>Note</th><th>Actions</th></tr>
+			<tr><th>{{$t_icon}}</th><th>{{$t_shortcode}}</th><th>{{$t_category}}</th><th>{{$t_license}}</th><th>{{$t_note}}</th><th>{{$t_actions}}</th></tr>
 		</thead>
 		<tbody></tbody>
 	</table>
 
-	<h3>Recent changes</h3>
+	<h3>{{$t_recent_changes}}</h3>
 	<table class="table" id="custom-emojis-log">
 		<thead>
-			<tr><th>Date (UTC)</th><th>User</th><th>Action</th><th>Emoji</th><th>Detail</th></tr>
+			<tr><th>{{$t_date_utc}}</th><th>{{$t_user}}</th><th>{{$t_action}}</th><th>{{$t_emoji}}</th><th>{{$t_detail}}</th></tr>
 		</thead>
 		<tbody></tbody>
 	</table>
 </div>
-<script src="{{$baseurl}}/addon/custom_emojis/custom_emojis.js?v=2.0.0"></script>
+<script src="{{$baseurl}}/addon/custom_emojis/custom_emojis.js?v=2.3.0"></script>
