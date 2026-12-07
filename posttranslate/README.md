@@ -45,6 +45,17 @@ can still appear in place, and otherwise turns into a "Check the
 result" button. A cron hook re-wakes the worker if an entry was
 lost. Queue rows for posts that disappear are dropped quietly.
 
+## Mastodon API declaration
+
+On cores that serve `GET /api/v1/instance/translation_languages`,
+the addon answers the `translation_languages` hook with the
+languages the configured service actually speaks (its `/languages`
+list, cached in the node config for a day and refreshed with
+backoff, so the frequently polled instance endpoint stays cheap).
+Mastodon clients use this to decide whether to offer their
+translate UI. Nothing is declared while no endpoint is configured,
+and on cores without the endpoint the hook never fires.
+
 ## Requirements
 
 - A Friendica node (developed and tested against Friendica 2026.08).
@@ -112,6 +123,11 @@ AGPL-3.0-or-later. See the `LICENSE` file. Copyright (C) 2026
 
 ## Versions
 
+- **0.5.0 (2026-12-07)** — Mastodon API `translation_languages`
+  receiver: fills the core hook from the service's `/languages`
+  list (day-long config cache, hourly backoff on failure, codes
+  reduced to their primary subtag). Declares nothing while no
+  endpoint is configured; harmless on cores without the endpoint.
 - **0.4.1 (2026-12-05)** — wording only: the Japanese waiting label
   now reads 「再試行を待機中…」. No behaviour change.
 - **0.4.0 (2026-12-05)** — background retry of failed translations:

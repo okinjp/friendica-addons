@@ -2,9 +2,19 @@
 /**
  * Name: Post Translate
  * Description: On-demand post translation via a LibreTranslate-compatible translation service. Adds a "Translate" entry to every post menu that opens a page with the post translated into the reader's language. Unofficial community addon; not affiliated with the LibreTranslate project. Web UI only; see README.md.
- * Version: 0.4.1
+ * Version: 0.5.0
  * Author: てんぷろん
  * License: AGPL-3.0-or-later
+ *
+ * v0.5.0 (2026-12-07): Mastodon API translation_languages receiver.
+ * When the core serves GET /api/v1/instance/translation_languages it
+ * fires the translation_languages hook with an empty map; the addon
+ * now fills it from the service's own /languages list (cached in
+ * the node config for a day, refreshed with backoff), so Mastodon
+ * clients can tell which languages this node translates between
+ * and offer their translate UI. Nothing is declared while no
+ * endpoint is configured. On cores without the endpoint the hook
+ * simply never fires, so registering it is harmless there.
  *
  * v0.4.1 (2026-12-05): wording only — the Japanese label of the
  * waiting button now reads 「再試行を待機中…」 (at the admin's
@@ -101,6 +111,7 @@ use Friendica\Database\DBStructure;
 use Friendica\DI;
 use Friendica\Model\Post;
 use Friendica\Model\User;
+use Friendica\Network\HTTPClient\Client\HttpClientAccept;
 use Friendica\Network\HTTPException\ForbiddenException;
 
 /*
@@ -115,6 +126,7 @@ function posttranslate_install()
 	Hook::register('addon_settings_post', __FILE__, 'posttranslate_addon_settings_post');
 	Hook::register('cron', __FILE__, 'posttranslate_cron');
 	Hook::register('dbstructure_definition', __FILE__, 'posttranslate_dbstructure_definition');
+	Hook::register('translation_languages', __FILE__, 'posttranslate_translation_languages');
 
 	Hook::add('dbstructure_definition', __FILE__, 'posttranslate_dbstructure_definition');
 	DBStructure::performUpdate();
@@ -173,6 +185,7 @@ function posttranslate_uninstall()
 	Hook::unregister('addon_settings_post', __FILE__, 'posttranslate_addon_settings_post');
 	Hook::unregister('cron', __FILE__, 'posttranslate_cron');
 	Hook::unregister('dbstructure_definition', __FILE__, 'posttranslate_dbstructure_definition');
+	Hook::unregister('translation_languages', __FILE__, 'posttranslate_translation_languages');
 
 	// The cache table intentionally stays: uninstalling must not destroy
 	// data silently, and a reinstall picks the cache up again.
@@ -267,6 +280,150 @@ function posttranslate_target_for(int $uid): string
 		$target = User::getLanguageCode($uid);
 	}
 	return DI::l10n()->toISO6391($target);
+}
+
+/*
+ * Mastodon API translation_languages declaration
+ *
+ * The core endpoint GET /api/v1/instance/translation_languages
+ * fires the translation_languages hook with a map of source
+ * language code -> array of target language codes (the Mastodon
+ * shape); filling it tells Mastodon clients which languages this
+ * node can translate between, so they can offer their translate
+ * UI. On cores without the endpoint the hook never fires.
+ *
+ * The map comes from the service's own /languages list, cached in
+ * the node config: instance endpoints are polled often, so the
+ * hook answers from cache and only refreshes when the cache is
+ * older than a day (or the configured endpoint changed). A failed
+ * refresh keeps the stale map and backs off for an hour, so a down
+ * service cannot add latency to every poll.
+ *
+ * Nothing is declared while no endpoint is configured: claiming
+ * languages the node cannot actually translate would make clients
+ * offer a button that only fails.
+ */
+
+function posttranslate_translation_languages(array &$data)
+{
+	if (!posttranslate_configured()) {
+		return;
+	}
+
+	foreach (posttranslate_languages_map_cached() as $source => $targets) {
+		$existing = isset($data[$source]) && is_array($data[$source]) ? $data[$source] : [];
+		$data[$source] = array_values(array_unique(array_merge($existing, $targets)));
+	}
+}
+
+/** Cached source -> targets map, refreshed from the service when stale. */
+function posttranslate_languages_map_cached(): array
+{
+	$cached = json_decode((string) DI::config()->get('posttranslate', 'languages_cache', ''), true);
+	$cached = is_array($cached) ? $cached : [];
+	$fetched = (int) DI::config()->get('posttranslate', 'languages_fetched', 0);
+	$attempted = (int) DI::config()->get('posttranslate', 'languages_attempted', 0);
+	$cachedEndpoint = (string) DI::config()->get('posttranslate', 'languages_endpoint', '');
+	$now = time();
+
+	if ($cached !== [] && $cachedEndpoint === posttranslate_endpoint() && $now - $fetched < 86400) {
+		return $cached;
+	}
+	if ($attempted > 0 && $now - $attempted < 3600) {
+		// A refresh failed recently; serve what we have (possibly
+		// nothing) instead of slowing every poll down.
+		return $cachedEndpoint === posttranslate_endpoint() ? $cached : [];
+	}
+
+	DI::config()->set('posttranslate', 'languages_attempted', $now);
+	$map = posttranslate_fetch_languages_map();
+	if ($map !== []) {
+		DI::config()->set('posttranslate', 'languages_cache', json_encode($map));
+		DI::config()->set('posttranslate', 'languages_fetched', $now);
+		DI::config()->set('posttranslate', 'languages_endpoint', posttranslate_endpoint());
+		return $map;
+	}
+
+	return $cachedEndpoint === posttranslate_endpoint() ? $cached : [];
+}
+
+/** Ask the service which languages it speaks; [] on any failure. */
+function posttranslate_fetch_languages_map(): array
+{
+	$endpoint = posttranslate_endpoint();
+	if ($endpoint === '') {
+		return [];
+	}
+
+	$url = $endpoint . '/languages';
+	$key = posttranslate_api_key();
+	if ($key !== '') {
+		// /languages is a GET, so the key rides in the query string
+		// (the JSON-body placement only exists on POSTs).
+		$url .= '?api_key=' . urlencode($key);
+	}
+
+	try {
+		$response = DI::httpClient()->get($url, HttpClientAccept::JSON, [
+			'timeout' => min(posttranslate_timeout(), 10),
+		]);
+	} catch (\Throwable $e) {
+		DI::logger()->warning('posttranslate: /languages request failed', ['error' => $e->getMessage()]);
+		return [];
+	}
+
+	if ((int) $response->getReturnCode() !== 200) {
+		DI::logger()->warning('posttranslate: /languages answered an error', [
+			'code' => (int) $response->getReturnCode(),
+		]);
+		return [];
+	}
+
+	$data = json_decode((string) $response->getBodyString(), true);
+	return posttranslate_languages_map(is_array($data) ? $data : []);
+}
+
+/**
+ * Turn a LibreTranslate /languages list into the Mastodon
+ * translation_languages map: source code -> target codes.
+ *
+ * Codes are reduced to their primary subtag ("zh-Hans" and
+ * "zh-Hant" both become "zh", merging their targets): Mastodon
+ * clients match the map against ISO 639-1 status and account
+ * language codes, so declaring script variants no client looks
+ * up would hide the support that exists. Self-pairs are dropped.
+ * Pure function, unit-tested.
+ */
+function posttranslate_languages_map(array $languages): array
+{
+	$primary = static function ($code): string {
+		return strtolower(trim(explode('-', trim((string) $code))[0]));
+	};
+
+	$map = [];
+	foreach ($languages as $language) {
+		if (!is_array($language)) {
+			continue;
+		}
+		$source = $primary($language['code'] ?? '');
+		$targets = $language['targets'] ?? null;
+		if ($source === '' || !is_array($targets)) {
+			continue;
+		}
+		foreach ($targets as $target) {
+			$target = $primary($target);
+			if ($target !== '' && $target !== $source) {
+				$map[$source][$target] = true;
+			}
+		}
+	}
+
+	foreach ($map as $source => $targets) {
+		$map[$source] = array_keys($targets);
+		sort($map[$source]);
+	}
+	ksort($map);
+	return $map;
 }
 
 /*
