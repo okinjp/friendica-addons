@@ -7,8 +7,6 @@ name: ien mirror sync
 on:
   schedule:
     - cron: "17 20 * * 0"
-    # TEMP schedule-fire test 2026-12-07 11:17 JST; remove after confirmation
-    - cron: "17 2 7 12 *"
   workflow_dispatch:
     inputs:
       dry_run:
