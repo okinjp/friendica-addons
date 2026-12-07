@@ -2,10 +2,13 @@
 /**
  * Name: Moderation Suite
  * Description: Generic moderation suite for Friendica: unified work queue, declarative inbound policy rules, graduated sanctions with internal-memo accountability, append-only audit log. Addon-only implementation with documented seams for a future core patch (see DESIGN.md in the project repository).
- * Version: 0.5.1
+ * Version: 0.6.0
  * Author: okinjp <okin@ip1.info>
  * License: AGPL-3.0-or-later
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * v0.6.0 (2026-12-07): internationalisation — lang/C and lang/ja
+ * tables (152 strings); all UI strings already went through l10n.
  *
  * Design notes (v0.1.0, 2026-11-22):
  * - Enforcement seams: IngestGate = post_remote/post_local hooks,
@@ -28,7 +31,7 @@ use Friendica\Database\DBA;
 use Friendica\Database\DBStructure;
 use Friendica\DI;
 
-const MODSUITE_VERSION = '0.5.1';
+const MODSUITE_VERSION = '0.6.0';
 
 function moderation_suite_install()
 {
