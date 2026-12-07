@@ -2,10 +2,13 @@ name: ien mirror sync
 
 # Fast-forward this repo's stable/develop mirror branches to upstream.
 # Schedule definitions only take effect from the default branch
-# (ien/stable). Cron is UTC: Sunday 20:00 UTC = Monday 05:00 JST.
+# (ien/stable). Cron is UTC: Sunday 20:17 UTC = Monday 05:17 JST
+# (shifted off the congested top of the hour, 2026-12-07).
 on:
   schedule:
-    - cron: "0 20 * * 0"
+    - cron: "17 20 * * 0"
+    # TEMP schedule-fire test 2026-12-07 11:17 JST; remove after confirmation
+    - cron: "17 2 7 12 *"
   workflow_dispatch:
     inputs:
       dry_run:
