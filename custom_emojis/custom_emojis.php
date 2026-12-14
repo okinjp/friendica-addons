@@ -2,10 +2,17 @@
 /**
  * Name: Custom Emojis
  * Description: Custom emoji management: DB-backed smilies with a manager ACL, a management page and a small addon API. Managers are designated by the site admin; emoji images live in the Photo storage so they survive addon updates.
- * Version: 2.3.0
+ * Version: 2.3.1
  * Author: okinjp <okin@ip1.info>
  * License: AGPL-3.0-or-later
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * v2.3.1 (2026-12-14): picker recents no longer show broken
+ * images after an emoji image is replaced — recent entries keep
+ * a snapshot URL in localStorage, and image replacement deletes
+ * the old Photo, so the snapshot 404s. Recents are refreshed
+ * from the palette's current URLs when a picker opens, and an
+ * entry whose image still fails to load is pruned.
  *
  * v2.3.0 (2026-12-06): internationalisation — lang/C and lang/ja
  * tables (63 strings); management-page template labels now come
@@ -798,6 +805,33 @@ JS;
 		list.unshift(entry);
 		try { localStorage.setItem('custom-emoji-recent', JSON.stringify(list.slice(0, 10))); } catch (e) {}
 	}
+	// Recent entries keep a snapshot image URL. When an emoji image
+	// is replaced on the server the old Photo is deleted and the
+	// snapshot 404s, so refresh URLs from the palette's current
+	// local emojis (matched by name) before rendering recents.
+	function refreshRecentUrls(localCustom) {
+		var byName = {};
+		(localCustom || []).forEach(function (e) { byName[e.name] = e.url; });
+		var changed = false;
+		var list = recentList().map(function (entry) {
+			if (entry.kind === 'custom' && byName[entry.name] && byName[entry.name] !== entry.url) {
+				changed = true;
+				return {kind: 'custom', name: entry.name, host: entry.host, url: byName[entry.name]};
+			}
+			return entry;
+		});
+		if (changed) {
+			try { localStorage.setItem('custom-emoji-recent', JSON.stringify(list)); } catch (e) {}
+		}
+		return list;
+	}
+	function pruneRecent(entry) {
+		var key = 'c:' + entry.name + '@' + entry.host;
+		var list = recentList().filter(function (e) {
+			return (e.kind === 'custom' ? 'c:' + e.name + '@' + e.host : 'u:' + e.emoji) !== key;
+		});
+		try { localStorage.setItem('custom-emoji-recent', JSON.stringify(list)); } catch (e) {}
+	}
 	var CHIP_MINE = 'background:#d8f3e3;border-color:#7bc7a5';
 
 	function api(path, options) {
@@ -884,6 +918,7 @@ JS;
 		img.src = entry.url;
 		img.alt = entry.name;
 		img.style.cssText = 'width:' + size + 'px;height:' + size + 'px;vertical-align:middle';
+		img.onerror = function () { pruneRecent(entry); b.style.display = 'none'; };
 		b.appendChild(img);
 		b.addEventListener('click', function () {
 			rememberRecent({kind: 'custom', name: entry.name, host: entry.host, url: entry.url});
@@ -897,7 +932,7 @@ JS;
 		pop.className = 'custom-emoji-pop';
 		pop.style.cssText = 'display:none;position:absolute;left:0;top:100%;z-index:60;background:#fff;border:1px solid #ccd4da;border-radius:10px;box-shadow:0 6px 22px rgba(30,45,60,.16);padding:6px 10px 8px;max-width:360px;max-height:320px;overflow-y:auto';
 
-		var recent = recentList();
+		var recent = refreshRecentUrls(data.local_custom || []);
 		if (recent.length) {
 			popLabel(pop, '最近使った');
 			recent.forEach(function (entry) {
@@ -1032,6 +1067,7 @@ JS;
 		img.src = entry.url;
 		img.alt = entry.name;
 		img.style.cssText = 'width:' + size + 'px;height:' + size + 'px;vertical-align:middle';
+		img.onerror = function () { pruneRecent(entry); b.style.display = 'none'; };
 		b.appendChild(img);
 		b.addEventListener('click', function () {
 			rememberRecent({kind: 'custom', name: entry.name, host: entry.host, url: entry.url});
@@ -1043,7 +1079,7 @@ JS;
 
 	function fillComposePop(pop, ta, data) {
 		pop.innerHTML = '';
-		var recent = recentList();
+		var recent = refreshRecentUrls(data.local_custom || []);
 		if (recent.length) {
 			popLabel(pop, '最近使った');
 			recent.forEach(function (entry) {
@@ -1878,6 +1914,11 @@ function custom_emojis_react_content(int $uri_id): string
 					img.src = e.url;
 					img.alt = e.name;
 					img.style.cssText = 'width:30px;height:30px;vertical-align:middle';
+					img.onerror = function () {
+						b.style.display = 'none';
+						var kept = list.filter(function (x) { return x !== e; });
+						try { localStorage.setItem('custom-emoji-recent', JSON.stringify(kept)); } catch (e2) {}
+					};
 					b.appendChild(img);
 				} else {
 					b.name = 'emoji';
