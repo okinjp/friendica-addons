@@ -2,10 +2,19 @@
 /**
  * Name: Custom Emojis
  * Description: Custom emoji management: DB-backed smilies with a manager ACL, a management page and a small addon API. Managers are designated by the site admin; emoji images live in the Photo storage so they survive addon updates.
- * Version: 2.3.1
+ * Version: 2.4.0
  * Author: okinjp <okin@ip1.info>
  * License: AGPL-3.0-or-later
  * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * v2.4.0 (2026-12-15): emoji reaction form probing. The core
+ * emoji_reaction_form hook is answered from a cache table
+ * (custom_emojis_probe) filled in the background by a bundled
+ * copy of fediprobe (custom_emojis/fediprobe/, see VERSION).
+ * Unknown hosts are probed by a worker job; delivery never waits.
+ * Config: custom_emojis.probe_enabled (default on),
+ * custom_emojis.probe_sweep (default off; gradually probes known
+ * servers one at a time).
  *
  * v2.3.1 (2026-12-14): picker recents no longer show broken
  * images after an emoji image is replaced — recent entries keep
@@ -207,6 +216,8 @@ use Friendica\Object\Image;
 use Friendica\Util\DateTimeFormat;
 use Friendica\Util\Images;
 
+require_once __DIR__ . '/probe.php';
+
 /** Album name used for all emoji photos in the Photo storage. */
 const CUSTOM_EMOJIS_ALBUM = 'custom-emojis';
 
@@ -254,6 +265,7 @@ function custom_emojis_install()
 	Hook::register('addon_settings', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_addon_settings');
 	Hook::register('footer', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_footer');
 	Hook::register('dbstructure_definition', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_dbstructure_definition');
+	Hook::register('emoji_reaction_form', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_emoji_reaction_form');
 
 	Hook::add('dbstructure_definition', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_dbstructure_definition');
 	DBStructure::performUpdate();
@@ -271,6 +283,7 @@ function custom_emojis_uninstall()
 	Hook::unregister('addon_settings', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_addon_settings');
 	Hook::unregister('footer', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_footer');
 	Hook::unregister('dbstructure_definition', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_dbstructure_definition');
+	Hook::unregister('emoji_reaction_form', 'addon/custom_emojis/custom_emojis.php', 'custom_emojis_emoji_reaction_form');
 
 	// Tables and stored photos intentionally stay in place: uninstalling
 	// the addon must not silently destroy the emoji registry or break the
@@ -312,6 +325,19 @@ function custom_emojis_dbstructure_definition(array &$database)
 		'indexes' => [
 			'PRIMARY' => ['id'],
 			'created' => ['created'],
+		],
+	];
+
+	$database['custom_emojis_probe'] = [
+		'comment' => 'fediprobe records for emoji reaction form decisions',
+		'fields'  => [
+			'host'       => ['type' => 'varchar(255)', 'not null' => '1', 'primary' => '1', 'comment' => 'Probed host, lowercased'],
+			'record'     => ['type' => 'mediumtext', 'comment' => 'fediprobe Record as JSON'],
+			'api'        => ['type' => 'varchar(16)', 'not null' => '1', 'default' => '', 'comment' => 'misskey, mastodon or empty'],
+			'checked_at' => ['type' => 'datetime', 'not null' => '1', 'default' => DBA::NULL_DATETIME, 'comment' => 'Last probe date'],
+		],
+		'indexes' => [
+			'PRIMARY' => ['host'],
 		],
 	];
 }
