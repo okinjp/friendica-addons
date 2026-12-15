@@ -116,7 +116,7 @@ function custom_emojis_emoji_reaction_form(array &$b): void
 function custom_emojis_probe_host(string $host): void
 {
 	$resolver = new Fediprobe\Resolver(
-		new Fediprobe\Prober(new Fediprobe\CurlTransport(10.0), 'Friendica custom_emojis addon (fediprobe)'),
+		new Fediprobe\Prober(new Fediprobe\CurlTransport(10.0, null, (bool) DI::config()->get('custom_emojis', 'probe_allow_private', false)), 'Friendica custom_emojis addon (fediprobe)'),
 		new CustomEmojisProbeStore()
 	);
 	try {

@@ -15,6 +15,7 @@
  * Config: custom_emojis.probe_enabled (default on),
  * custom_emojis.probe_sweep (default off; gradually probes known
  * servers one at a time).
+ * custom_emojis.probe_allow_private (default off; lab use only).
  *
  * v2.3.1 (2026-12-14): picker recents no longer show broken
  * images after an emoji image is replaced — recent entries keep
