@@ -143,7 +143,7 @@ function custom_emojis_probe_sweep_next(): void
 		if ($host === null) {
 			return;
 		}
-		$delayed = (new DateTimeImmutable())->modify('+5 minutes')->format('Y-m-d H:i:s');
+		$delayed = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->modify('+5 minutes')->format('Y-m-d H:i:s');
 		Worker::add(['priority' => Worker::PRIORITY_LOW, 'delayed' => $delayed], 'addon/custom_emojis/probe_worker.php', $host);
 	} catch (\Throwable $e) {
 		DI::logger()->warning('custom_emojis: probe sweep failed', ['error' => $e->getMessage()]);
